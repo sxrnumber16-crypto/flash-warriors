@@ -1,31 +1,81 @@
 # FLASH WARRIORS — Sunset Duels
 
-A 2D arena fighting game for Android, built with Unity 2022.3.44f1 (IL2CPP, ARM64).
+![Unity](https://img.shields.io/badge/Unity-2022.3.44f1-black?logo=unity)
+![Platform](https://img.shields.io/badge/Android-7.0%2B%20(ARM64)-green?logo=android)
+![Version](https://img.shields.io/badge/version-4.3-orange)
+![License](https://img.shields.io/badge/code%20license-MIT-blue)
 
-## Play
-- **Arcade ladder:** 8 AI fighters (Raju → Tiger Sohel, Champion), first to 2 rounds, 60s rounds. Win to unlock the next opponent.
-- **Practice:** endless training vs any opponent — Dummy, Block only, Easy fight, Normal fight.
-- **LAN 1v1 & knockout tournament (8/16):** two phones on the same WiFi/hotspot, deterministic lockstep netcode.
-- **Difficulty:** Easy / Normal / Hard (Settings). Sound on/off in Settings.
+A fast 2D arena fighting game for Android. Sunset duels on a pixel-art arena: climb an 8-fighter AI ladder, train in endless practice, or fight a friend over LAN with a full 8/16-player knockout tournament.
+
+![Main menu](docs/screenshots/01-menu.png)
+
+## Download
+
+**[⬇ Latest APK — FLASH WARRIORS v4.3](https://github.com/sxrnumber16-crypto/flash-warriors/releases/latest)**
+
+Android 7.0+ · ARM64 · 19 MB · installs as an update over previous versions.
+
+## Features
+
+- **Arcade ladder** — 8 AI opponents from Raju to Tiger Sohel, the Champion. First to 2 rounds, 60-second rounds, unlock the next fighter by winning.
+- **Practice mode** — endless training against any opponent: Dummy, Block only, Easy fight, Normal fight. Health refills after every KO.
+- **LAN 1v1 & tournaments** — two phones on the same WiFi/hotspot, deterministic lockstep netcode (desync-checked every 60 frames), 8/16-player knockout brackets with AI fill-ins.
+- **Difficulty** — Easy / Normal / Hard, tuned and verified with a headless balance simulator.
+- **Premium menu design** — angled buttons, fighter previews, character select with 7 playable fighters.
+- **60 fps** — ASTC-compressed sprites, fixed-timestep simulation, pooled particles.
+
+| Character select | Fight |
+|---|---|
+| ![Character select](docs/screenshots/08-char.png) | ![Punch](docs/screenshots/03-punch.png) |
+
+| Special move | KO |
+|---|---|
+| ![Special](docs/screenshots/05-special.png) | ![KO](docs/screenshots/06-ko.png) |
 
 ## Controls
-- Floating joystick (left): drag = move, up = jump, down = block, double-flick = dash.
-- Buttons (right): PUNCH, KICK, SP (special, 50 meter), JUMP, BLK. Pause top-right.
-- Keyboard: A/D move, W jump, S block, J punch, K kick, L special, P pause.
 
-## Source layout
-- `Assets/Scripts/Sim/` — deterministic simulation (fighters, AI, match state). Pure C#, no engine references; balance-tested headlessly.
-- `Assets/Scripts/View/` — sprite fighters, parallax background, particles, portraits.
-- `Assets/Scripts/Net/` — LAN lockstep + tournament bracket (TCP 7777).
-- `Assets/Scripts/Main.cs` — game flow, HUD, menus (premium left-panel design), touch controls.
-- `Assets/Resources/art/` — fighter sprites (LuizMelo, CC0) + Sakura Dusk parallax background (LukaRaii).
-- `Assets/Resources/ui/` + `labels/` — menu design sprites + English labels (Rajdhani Bold).
-- `tools/` — balance harness + tests.
+| Action | Touch | Keyboard |
+|---|---|---|
+| Move | Joystick drag | A / D or ← / → |
+| Jump | Joystick up / JUMP | W / ↑ |
+| Block | Joystick down / BLK | S / ↓ |
+| Dash | Double-flick joystick | Double-tap A / D |
+| Punch | PUNCH | J |
+| Kick | KICK | K |
+| Special (50 meter) | SP | L |
+| Pause | ❚❚ button | P / Esc |
 
-## Build
-Unity 2022.3.44f1, Android module. `NeonClash.EditorTools.BuildScript.BuildAndroidFromCli` builds the APK (package `com.salman.neonclash`, minSdk 24, targetSdk 34, ARM64).
+## How the game is built
+
+```
+Assets/Scripts/
+├── Sim/        Deterministic simulation — fighters, AI, match state (pure C#, no engine refs)
+├── View/       Sprite fighters, parallax arena, particles, portrait medallions
+├── Net/        LAN lockstep + tournament bracket (TCP 7777)
+├── Main.cs     Game flow, menus, HUD, touch controls
+└── Sfx.cs      Synthesized sound effects
+Assets/Editor/  Build + art-import + automated playtest/capture tooling
+tools/          Headless balance harness (40 seeded matches per level)
+docs/           Design notes, changelog, screenshots
+```
+
+The simulation is fully deterministic (seeded RNG, frame-based hit-stop and slow-motion), which is what makes LAN lockstep possible: both phones run the identical 60 Hz sim and exchange only per-frame input bitmasks, verified by a state hash every 60 frames.
+
+**Balance** (simulated, mid-skill proxy vs ladder): 100 / 85 / 75 / 53 / 28 / 18 / 18 / 20% win rates across levels 1–8; button-mashing wins 0% from level 3 up. See [docs/DESIGN.md](docs/DESIGN.md).
+
+## Building from source
+
+1. Install **Unity 2022.3.44f1** with the Android module.
+2. Download the full project zip from the [latest release](https://github.com/sxrnumber16-crypto/flash-warriors/releases/latest) (`flash-warriors-source-v4.3.zip` — includes all art assets) and open it in Unity. The code in this repo mirrors the zip's `Assets/Scripts`, `Assets/Editor` and `tools` folders for browsing.
+3. Build: `NeonClash.EditorTools.BuildScript.BuildAndroidFromCli` (package `com.salman.neonclash`, minSdk 24, targetSdk 34, ARM64, IL2CPP).
 
 ## Credits
-- Fighter sprites: LuizMelo (itch.io, CC0) — Martial Hero 1/2/3, Fantasy Warrior, Hero Knight, Huntress, Evil Wizard.
-- Background: LukaRaii Pixel Parallax Vol. 1 — Sakura Dusk.
-- Font: Rajdhani Bold (OFL).
+
+- **Fighter sprites:** [LuizMelo](https://luizmelo.itch.io/) — Martial Hero 1/2/3, Fantasy Warrior, Hero Knight, Huntress, Evil Wizard (CC0)
+- **Arena background:** [LukaRaii](https://lukaraii.itch.io/pixel-parallax-backgrounds-vol-1) — Pixel Parallax Vol. 1, Sakura Dusk
+- **Font:** [Rajdhani Bold](https://fonts.google.com/specimen/Rajdhani) (OFL)
+- **Engine:** Unity 2022.3 LTS
+
+## License
+
+Game code is released under the [MIT License](LICENSE). Third-party art assets remain under their own licenses (see Credits).
