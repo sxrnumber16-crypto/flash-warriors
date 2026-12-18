@@ -117,28 +117,51 @@ namespace NeonClash.Sim
                 }
                 else if (_bbOppBlocking && dist < 150f && rng.NextFloat() < 0.78f)
                 {
-                    _intent = rng.NextFloat() < 0.5f ? "retreat" : "block"; _intentT = 15;
+                    // throws beat blocking: sometimes walk in and grab the turtle
+                    float rr = rng.NextFloat();
+                    _intent = rr < 0.35f ? "throw" : rr < 0.675f ? "retreat" : "block"; _intentT = 15;
                 }
                 else if (dist > 135f)
                 {
-                    float r = rng.NextFloat();
-                    if (dist > 230f && r < Level.DashChance) _intent = "dash";
-                    else if (dist > 190f && r < Level.DashChance + Level.JumpChance) _intent = "jumpin";
-                    else _intent = "approach";
-                    _intentT = 22;
+                    if (f.SpecialMove.IsProjectile)
+                    {
+                        // zoner: hold 240-380 range; cast only when the opponent
+                        // cannot reach during the 16-frame startup. 240px is safe
+                        // vs dash+punch (13f approach + 6f startup > 17f spawn)
+                        // and vs dash-specials (80px dash + 126px reach < 240).
+                        bool castSafe = dist >= 240f
+                            || (opp.Move.HasValue && opp.MoveTotal - opp.StateT >= 8 && dist >= 180f)
+                            || (_bbOppHit && dist >= 160f);
+                        if (f.Meter >= 50f && castSafe && rng.NextFloat() < Level.SpecialChance + 0.35f) { _intent = "special"; _intentT = 34; }
+                        else if (dist > 380f) { _intent = "approach"; _intentT = 22; }
+                        else if (dist < 200f) { _intent = rng.NextFloat() < 0.7f ? "retreat" : "block"; _intentT = 22; }
+                        else { _intent = rng.NextFloat() < (f.Meter >= 50f && dist < 240f ? 0.85f : dist < 270f ? 0.65f : 0.5f) ? "retreat" : "approach"; _intentT = 22; }
+                    }
+                    else
+                    {
+                        float r = rng.NextFloat();
+                        if (dist > 230f && r < Level.DashChance) _intent = "dash";
+                        else if (dist > 190f && r < Level.DashChance + Level.JumpChance) _intent = "jumpin";
+                        else _intent = "approach";
+                        _intentT = 22;
+                    }
                 }
                 else
                 {
                     float r = rng.NextFloat();
                     float agg = Level.Aggression * (_bbOppMeter >= 50f ? 0.55f : 1f);
-                    if (f.Meter >= 50f && rng.NextFloat() < Level.SpecialChance) _intent = "special";
+                    if (dist <= 78f && rng.NextFloat() < Level.Aggression * 0.30f) _intent = "throw";
+                    else if (f.SpecialMove.IsProjectile && f.Meter >= 50f && rng.NextFloat() < 0.55f) _intent = "special"; // execution dash-backs into cast range
+                    else if (f.SpecialMove.IsProjectile && dist < 160f && rng.NextFloat() < 0.4f) _intent = "retreat";
+                    else if (f.Meter >= 50f && (!f.SpecialMove.IsProjectile || _bbOppHit) && rng.NextFloat() < Level.SpecialChance) _intent = "special";
                     else if (r < agg) _intent = "attack";
                     else if (r < agg + 0.12f) _intent = "retreat";
                     else _intent = "block";
-                    _intentT = 16;
+                    _intentT = _intent == "special" ? 34 : 16;
                 }
             }
-            if (_intentT > 0) _intentT--; else _intent = "approach";
+            if (_intentT > 0) _intentT--;
+            else _intent = f.SpecialMove.IsProjectile && f.Meter >= 50f && _bbDist < 240f ? "retreat" : "approach";
             switch (_intent)
             {
                 case "approach":
@@ -172,7 +195,36 @@ namespace NeonClash.Sim
                     }
                     break;
                 case "special":
-                    if (!f.Move.HasValue && f.Meter >= 50f) inp.Special = true;
+                    if (f.SpecialMove.IsProjectile)
+                    {
+                        // maneuver into a safe cast window, then fire
+                        // safe only if the opponent cannot land a hit within the
+                        // 17 frames until spawn: busy/hitstun remaining >= 12
+                        // (12 + fastest startup 6 = 18 > 17), or range vs a walker
+                        bool oppBusyLong = (opp.Move.HasValue && opp.MoveTotal - opp.StateT >= 12)
+                            || (opp.State == "hit" && opp.Hitstun - opp.StateT >= 12);
+                        bool execSafe = dist >= 200f || oppBusyLong
+                            || (dist >= 185f && opp.DashT <= 0 && !opp.Move.HasValue);
+                        if (execSafe && !f.Move.HasValue && f.Meter >= 50f) inp.Special = true;
+                        else if (dist < 200f)
+                        {
+                            // dash back to open cast range (walk speed alone never escapes a chaser)
+                            if (towardRight) inp.Left = true; else inp.Right = true;
+                            if (f.DashCd <= 0 && f.OnGround && !f.Move.HasValue) inp.Dash = true;
+                        }
+                        else if (dist > 380f) { if (towardRight) inp.Right = true; else inp.Left = true; }
+                    }
+                    else if (!f.Move.HasValue && f.Meter >= 50f) inp.Special = true;
+                    break;
+                case "throw":
+                    if (dist <= 80f)
+                    {
+                        if (!f.Move.HasValue && f.OnGround && f.Blockstun <= 0) inp.Throw = true;
+                    }
+                    else
+                    {
+                        if (towardRight) inp.Right = true; else inp.Left = true;
+                    }
                     break;
                 case "block":
                     inp.Block = true;
