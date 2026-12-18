@@ -22,6 +22,8 @@ namespace NeonClash
             _clips["land"] = NoiseHit(0.05f, 0.25f, 300f);
             _clips["dash"] = NoiseHit(0.08f, 0.22f, 2000f);
             _clips["special"] = Sweep(0.3f, 180f, 900f, 0.4f);
+            _clips["throw"] = NoiseHit(0.18f, 0.7f, 260f);
+            _clips["fireball"] = NoiseHit(0.32f, 0.32f, 900f);
             _clips["ko"] = Sweep(0.6f, 400f, 60f, 0.6f);
             _clips["bell"] = Tone(0.5f, 880f, 0.3f);
         }
