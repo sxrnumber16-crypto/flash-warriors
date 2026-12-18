@@ -48,8 +48,8 @@ namespace NeonClash.EditorTools
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
-            PlayerSettings.bundleVersion = "4.3";
-            PlayerSettings.Android.bundleVersionCode = 7;
+            PlayerSettings.bundleVersion = "4.4";
+            PlayerSettings.Android.bundleVersionCode = 8;
             PlayerSettings.Android.useCustomKeystore = false;
         }
 
@@ -67,7 +67,7 @@ namespace NeonClash.EditorTools
                 scenes = new[] { ScenePath },
                 locationPathName = apk,
                 target = BuildTarget.Android,
-                options = BuildOptions.Development,
+                options = BuildOptions.None,
             };
             BuildReport report = BuildPipeline.BuildPlayer(options);
             Debug.Log("NEONCLASH_BUILD_RESULT " + report.summary.result + " size=" + report.summary.totalSize);
