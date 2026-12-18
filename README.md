@@ -2,7 +2,7 @@
 
 ![Unity](https://img.shields.io/badge/Unity-2022.3.44f1-black?logo=unity)
 ![Platform](https://img.shields.io/badge/Android-7.0%2B%20(ARM64)-green?logo=android)
-![Version](https://img.shields.io/badge/version-4.3-orange)
+![Version](https://img.shields.io/badge/version-4.4-orange)
 ![License](https://img.shields.io/badge/code%20license-MIT-blue)
 
 A fast 2D arena fighting game for Android. Sunset duels on a pixel-art arena: climb an 8-fighter AI ladder, train in endless practice, or fight a friend over LAN with a full 8/16-player knockout tournament.
@@ -11,7 +11,7 @@ A fast 2D arena fighting game for Android. Sunset duels on a pixel-art arena: cl
 
 ## Download
 
-**[⬇ Latest APK — FLASH WARRIORS v4.3](https://github.com/sxrnumber16-crypto/flash-warriors/releases/latest)**
+**[⬇ Latest APK — FLASH WARRIORS v4.4](https://github.com/sxrnumber16-crypto/flash-warriors/releases/latest)**
 
 Android 7.0+ · ARM64 · 19 MB · installs as an update over previous versions.
 
@@ -21,7 +21,8 @@ Android 7.0+ · ARM64 · 19 MB · installs as an update over previous versions.
 - **Practice mode** — endless training against any opponent: Dummy, Block only, Easy fight, Normal fight. Health refills after every KO.
 - **LAN 1v1 & tournaments** — two phones on the same WiFi/hotspot, deterministic lockstep netcode (desync-checked every 60 frames), 8/16-player knockout brackets with AI fill-ins.
 - **Difficulty** — Easy / Normal / Hard, tuned and verified with a headless balance simulator.
-- **Premium menu design** — angled buttons, fighter previews, character select with 7 playable fighters.
+- **Fighting styles** — 7 fighters, each with a unique 50-meter special (dash strike, rising uppercut, triple slash, spin slash, armored shield bash, spear lunge, fireball) plus a block-beating throw and air-dive specials.
+- **Premium menu design** — angled buttons, fighter previews with PWR/SPD/RNG stat bars, HOW TO PLAY screen.
 - **60 fps** — ASTC-compressed sprites, fixed-timestep simulation, pooled particles.
 
 | Character select | Fight |
@@ -42,7 +43,8 @@ Android 7.0+ · ARM64 · 19 MB · installs as an update over previous versions.
 | Dash | Double-flick joystick | Double-tap A / D |
 | Punch | PUNCH | J |
 | Kick | KICK | K |
-| Special (50 meter) | SP | L |
+| Throw (beats block) | THROW / PUNCH+KICK | J+K |
+| Style special (50 meter) | SP (in air = dive) | L |
 | Pause | ❚❚ button | P / Esc |
 
 ## How the game is built
@@ -66,7 +68,7 @@ The simulation is fully deterministic (seeded RNG, frame-based hit-stop and slow
 ## Building from source
 
 1. Install **Unity 2022.3.44f1** with the Android module.
-2. Download the full project zip from the [latest release](https://github.com/sxrnumber16-crypto/flash-warriors/releases/latest) (`flash-warriors-source-v4.3.zip` — includes all art assets) and open it in Unity. The code in this repo mirrors the zip's `Assets/Scripts`, `Assets/Editor` and `tools` folders for browsing.
+2. Download the full project zip from the [latest release](https://github.com/sxrnumber16-crypto/flash-warriors/releases/latest) (`flash-warriors-source-v4.4.zip` — includes all art assets) and open it in Unity. The code in this repo mirrors the zip's `Assets/Scripts`, `Assets/Editor` and `tools` folders for browsing.
 3. Build: `NeonClash.EditorTools.BuildScript.BuildAndroidFromCli` (package `com.salman.neonclash`, minSdk 24, targetSdk 34, ARM64, IL2CPP).
 
 ## Credits
