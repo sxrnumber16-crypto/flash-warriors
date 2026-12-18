@@ -25,6 +25,33 @@ namespace NeonClash.View
 
         private const float BaseX = -80f;
         private const float LayerW = 1120f;
+        private float _baseX = BaseX;
+
+        /// Scales the painted pack layers to cover wide screens (21:9 phones
+        /// showed black bars with the fixed 1120px layers). The pack ground
+        /// line sits 20% up from the layer bottom; anchoring that line at
+        /// y=78 keeps fighter feet planted at every aspect.
+        public void LayoutForAspect(float aspect)
+        {
+            if (!_painted) return;
+            float visW = 540f * aspect;
+            float needW = visW + 220f; // camera pan (+-60) + parallax margin
+            float s = Mathf.Max(1f, needW / LayerW);
+            float w = LayerW * s;
+            float h = 540f * s;
+            _baseX = 480f - w / 2f;
+            float topY = 78f + 0.8f * h;
+            Place(_sky, _baseX, topY, w, h);
+            Place(_far, _baseX, topY, w, h);
+            Place(_mid, _baseX, topY, w, h);
+            Place(_near, _baseX, topY, w, h);
+            if (_front != null)
+            {
+                _front.transform.localScale = new Vector3(w / _front.sprite.rect.width, h / _front.sprite.rect.height, 1f);
+                _front.transform.localPosition = new Vector3(_baseX, 78f - 0.2f * h, 0f);
+            }
+            ApplyParallax();
+        }
 
         private void Awake()
         {
@@ -122,10 +149,10 @@ namespace NeonClash.View
 
         private void ApplyParallax()
         {
-            SetX(_far, BaseX - _parallax * 0.1f);
-            SetX(_mid, BaseX - _parallax * 0.2f);
-            SetX(_near, BaseX - _parallax * 0.32f);
-            SetX(_ground, BaseX - _parallax * 0.32f);
+            SetX(_far, _baseX - _parallax * 0.1f);
+            SetX(_mid, _baseX - _parallax * 0.2f);
+            SetX(_near, _baseX - _parallax * 0.32f);
+            SetX(_ground, _baseX - _parallax * 0.32f);
             if (_painted) return;
             SetX(_sun, 640f - _parallax * 0.05f);
             SetX(_sunHalo, 640f - _parallax * 0.05f);

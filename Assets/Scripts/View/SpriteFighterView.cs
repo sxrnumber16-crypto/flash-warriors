@@ -33,6 +33,15 @@ namespace NeonClash.View
         private CharInfo _info;
         private string _key = "";
         public Color Tint = Color.white;
+        private bool _victory;
+        private float _victoryT;
+
+        /// Match-end victory pose: winner loops the Attack3 clip slowly.
+        public void SetVictory(bool victory)
+        {
+            if (victory && !_victory) _victoryT = 0f;
+            _victory = victory;
+        }
 
         // afterimage ghosts
         private const int Ghosts = 5;
@@ -154,7 +163,14 @@ namespace NeonClash.View
             }
             else if (f.StateT <= m.Startup + m.Active)
             {
-                idx = strike;
+                int hits = m.Hits <= 0 ? 1 : m.Hits;
+                if (hits > 1 && m.HitInterval > 0)
+                {
+                    // multi-hit move (Triple Slash): cycle windup->strike per hit
+                    int ph = (f.StateT - m.Startup) % m.HitInterval;
+                    idx = Mathf.Clamp(strike - 2 + (ph * 2) / m.HitInterval, 0, frames.Length - 1);
+                }
+                else idx = strike;
             }
             else
             {
@@ -174,7 +190,13 @@ namespace NeonClash.View
             _shadow.transform.localScale = new Vector3(92f * hgt / 64f, 14f * hgt / 64f, 1f);
 
             Sprite frame;
-            switch (f.State)
+            if (_victory && f.State != "ko")
+            {
+                _victoryT += Time.deltaTime;
+                ClipInfo a3v = ClipInfoFor("Attack3");
+                frame = Pick(Clip(a3v != null && a3v.frames > 0 ? "Attack3" : "Attack2"), (_victoryT * 0.5f) % 1f);
+            }
+            else switch (f.State)
             {
                 case "walk":
                 {
@@ -184,6 +206,7 @@ namespace NeonClash.View
                     break;
                 }
                 case "punch": frame = MoveFrame("Attack1", f); break;
+                case "throw": frame = MoveFrame("Attack1", f); break;
                 case "kick": frame = MoveFrame("Attack2", f); break;
                 case "special":
                 {
