@@ -88,7 +88,24 @@ namespace NeonClash
                     CallMain("ShowLanPanel");
                     if (_stageFrame > 10) { Capture(_dir + "/11-lan.png"); Next(); }
                     break;
+                case 41:
+                    CallMain("CaptureLanState", "hostwait");
+                    if (_stageFrame > 10) { Capture(_dir + "/11b-lan-host.png"); Next(); }
+                    break;
+                case 42:
+                    CallMain("CaptureLanState", "discover");
+                    if (_stageFrame > 10) { Capture(_dir + "/11c-lan-join.png"); Next(); }
+                    break;
+                case 43:
+                    CallMain("CaptureLanState", "lobby");
+                    if (_stageFrame > 10) { Capture(_dir + "/11d-lan-lobby.png"); Next(); }
+                    break;
+                case 44:
+                    CallMain("CaptureLanState", "countdown");
+                    if (_stageFrame > 10) { Capture(_dir + "/11e-lan-countdown.png"); Next(); }
+                    break;
                 case 25:
+                    CallMain("CaptureLanState", "bracket");
                     SetBracketSample();
                     if (_stageFrame > 10) { Capture(_dir + "/12-bracket.png"); Next(); }
                     break;
@@ -181,6 +198,8 @@ namespace NeonClash
             _stage = _stage == 0 ? 20
                 : _stage == 20 ? 27
                 : _stage == 27 ? 21
+                : _stage == 24 ? 41
+                : _stage == 44 ? 25
                 : _stage == 25 ? 26
                 : _stage == 26 ? 1
                 : _stage == 10 ? 40

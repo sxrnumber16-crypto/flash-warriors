@@ -86,6 +86,26 @@ namespace NeonClash
         private Button _startTourneyBtn;
         private Text _sizeBtnText;
 
+        // LAN v4.5: hotspot discovery + ready/countdown UI
+        private string _lanView = "menu"; // menu hosting discover joined
+        private GameObject _lanViewMenu, _lanViewHost, _lanViewDiscover, _lanViewJoined;
+        private Text _lanHint, _hostInfoText, _joinedInfoText, _discStatus;
+        private Text _readyStatusHost, _readyStatusJoined;
+        private AngledBtn _readyBtnHost, _readyBtnJoined;
+        private GameObject _sizeBtnGo, _ipRowGo;
+        private readonly GameObject[] _discRowGo = new GameObject[4];
+        private readonly Text[] _discRowName = new Text[4];
+        private List<DiscoveredHost> _discHosts = new List<DiscoveredHost>();
+        private bool _joinTourney;
+        private bool _joinedViewShown;
+        private Text _countdownText, _countdownSub;
+        private bool _countdownActive;
+        private float _countdownT;
+        private int _countdownShown = -1;
+        private bool _countdownForTourney;
+        private Action _countdownAction;
+        private bool _discReadySent;
+
         // state
         private string _mode = "menu"; // menu solo net ai_match
         private int _unlocked, _bestCombo, _currentLevel;
@@ -426,6 +446,7 @@ namespace NeonClash
                 if (panel != null) panel.SetActive(false);
             if (_hudRoot != null) _hudRoot.SetActive(false);
             if (_taglineGo != null) _taglineGo.SetActive(false);
+            CancelCountdownUi();
         }
 
         private void ShowHud()
@@ -1057,23 +1078,94 @@ namespace NeonClash
             _endSubImg.rectTransform.sizeDelta = new Vector2(w, h);
         }
 
+        private GameObject MakeLanView(Transform parent)
+        {
+            var go = new GameObject("LanView");
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            go.SetActive(false);
+            return go;
+        }
+
         private void BuildLanPanel()
         {
             _lanPanel = MakeLeftPanel();
             Transform p = _lanPanel.transform;
             MakeLabel(p, "lan_tourney", 36f, 30f, 28f, new Color(0.96f, 0.91f, 0.79f));
-            _lanStatus = MakeText(p, "", 12, Color.white);
-            Rect(_lanStatus.rectTransform, 36f, 66f, 380f, 20f);
-            MakeLabel(p, "lan_hint", 36f, 88f, 13f, new Color(0.75f, 0.82f, 0.85f));
-            MakeAngledButton(p, "play", "host1v1", null, 30f, 116f, 320f, 48f, Host1v1, primary: true);
+            _lanStatus = MakeText(p, "", 12, Color.white, TextAnchor.UpperLeft);
+            Rect(_lanStatus.rectTransform, 36f, 62f, 384f, 34f);
+            _lanHint = MakeText(p, "", 12, new Color(0.75f, 0.82f, 0.85f), TextAnchor.UpperLeft);
+            Rect(_lanHint.rectTransform, 36f, 98f, 384f, 30f);
+
+            // --- menu view: host or join, no IP anywhere ---
+            _lanViewMenu = MakeLanView(p);
+            Transform mv = _lanViewMenu.transform;
+            MakeAngledButton(mv, "play", "host1v1", null, 30f, 134f, 320f, 48f, Host1v1, primary: true);
+            MakeAngledButton(mv, "swords", null, "JOIN GAME", 30f, 192f, 320f, 48f, () => OpenDiscovery(false));
+            MakeAngledButton(mv, "trophy", "host_tourney", null, 30f, 250f, 320f, 48f, HostTournament);
+            MakeAngledButton(mv, "list", "join_tourney", null, 30f, 308f, 320f, 48f, () => OpenDiscovery(true));
+
+            // --- host view: waiting, then READY (1v1) or SIZE + START (tournament) ---
+            _lanViewHost = MakeLanView(p);
+            Transform hv = _lanViewHost.transform;
+            _hostInfoText = MakeText(hv, "", 13, new Color(0.9f, 0.9f, 0.92f), TextAnchor.UpperLeft);
+            Rect(_hostInfoText.rectTransform, 36f, 134f, 384f, 46f);
+            _readyBtnHost = MakeAngledButton(hv, "check", null, "READY", 30f, 192f, 320f, 48f, ToggleReady, primary: true);
+            _readyStatusHost = MakeText(hv, "", 13, new Color(0.85f, 0.9f, 0.85f), TextAnchor.UpperLeft);
+            Rect(_readyStatusHost.rectTransform, 36f, 250f, 384f, 48f);
+            AngledBtn sizeBtn = MakeAngledButton(hv, null, "size", null, 30f, 192f, 150f, 44f, () =>
+            {
+                _tourneySize = _tourneySize == 8 ? 16 : 8;
+                _sizeBtnText.text = _tourneySize.ToString();
+                RefreshLanUi();
+            }, chip: true);
+            _sizeBtnGo = sizeBtn.Btn.gameObject;
+            _sizeBtnText = MakeText(sizeBtn.Btn.transform, "8", 16, Color.white, TextAnchor.MiddleCenter);
+            _sizeBtnText.fontStyle = FontStyle.Bold;
+            Rect(_sizeBtnText.rectTransform, 96f, 10f, 44f, 24f);
+            AngledBtn startBtn = MakeAngledButton(hv, "play", "start_tourney", null, 30f, 250f, 320f, 48f, StartTournament, primary: true);
+            _startTourneyBtn = startBtn.Btn;
+
+            // --- discovery view: hosts found on this Wi-Fi, tap JOIN ---
+            _lanViewDiscover = MakeLanView(p);
+            Transform dv = _lanViewDiscover.transform;
+            _discStatus = MakeText(dv, "SEARCHING FOR HOSTS…", 14, new Color(0.98f, 0.85f, 0.4f), TextAnchor.MiddleLeft);
+            _discStatus.fontStyle = FontStyle.Bold;
+            Rect(_discStatus.rectTransform, 36f, 134f, 384f, 24f);
+            for (int i = 0; i < 4; i++)
+            {
+                int row = i;
+                var rowGo = new GameObject("DiscRow");
+                rowGo.transform.SetParent(dv, false);
+                Rect(rowGo.AddComponent<RectTransform>(), 30f, 164f + i * 50f, 320f, 44f);
+                var rowBg = rowGo.AddComponent<Image>();
+                rowBg.sprite = UiSprite("btn_normal");
+                rowBg.raycastTarget = false;
+                _discRowName[i] = MakeText(rowGo.transform, "", 14, Color.white, TextAnchor.MiddleLeft);
+                _discRowName[i].fontStyle = FontStyle.Bold;
+                Rect(_discRowName[i].rectTransform, 16f, 8f, 188f, 28f);
+                MakeAngledButton(rowGo.transform, null, null, "JOIN", 208f, 0f, 112f, 44f, () => JoinDiscoveredRow(row), chip: true);
+                _discRowGo[i] = rowGo;
+                rowGo.SetActive(false);
+            }
+            Text discHint = MakeText(dv, "Connect to the host's Wi-Fi hotspot, then tap JOIN beside their name.", 12, new Color(0.75f, 0.82f, 0.85f), TextAnchor.UpperLeft);
+            Rect(discHint.rectTransform, 36f, 372f, 340f, 30f);
+            MakeButton(dv, "ENTER IP MANUALLY", 30f, 408f, 200f, 32f, ToggleManualIp, 11);
+            _ipRowGo = new GameObject("IpRow");
+            _ipRowGo.transform.SetParent(dv, false);
+            Rect(_ipRowGo.AddComponent<RectTransform>(), 30f, 446f, 320f, 36f);
             var ipGo = new GameObject("IpField");
-            ipGo.transform.SetParent(p, false);
+            ipGo.transform.SetParent(_ipRowGo.transform, false);
             var ipImg = ipGo.AddComponent<Image>();
             ipImg.sprite = UiSprite("btn_normal");
             ipImg.color = new Color(0.7f, 0.75f, 0.8f);
             _ipField = ipGo.AddComponent<InputField>();
             _ipField.targetGraphic = ipImg;
-            Rect(ipGo.GetComponent<RectTransform>(), 30f, 174f, 200f, 44f);
+            Rect(ipGo.GetComponent<RectTransform>(), 0f, 0f, 190f, 36f);
             Text ipText = MakeText(ipGo.transform, "", 14, Color.white, TextAnchor.MiddleLeft);
             ipText.rectTransform.anchorMin = Vector2.zero;
             ipText.rectTransform.anchorMax = Vector2.one;
@@ -1081,33 +1173,40 @@ namespace NeonClash
             ipText.rectTransform.offsetMax = Vector2.zero;
             _ipField.textComponent = ipText;
             _ipField.text = "192.168.";
-            MakeAngledButton(p, "swords", "join1v1", null, 238f, 174f, 150f, 44f, Join1v1);
-            MakeAngledButton(p, "trophy", "host_tourney", null, 30f, 228f, 320f, 48f, HostTournament);
-            AngledBtn sizeBtn = MakeAngledButton(p, null, "size", null, 30f, 286f, 150f, 44f, () =>
-            {
-                _tourneySize = _tourneySize == 8 ? 16 : 8;
-                _sizeBtnText.text = _tourneySize.ToString();
-            }, chip: true);
-            _sizeBtnText = MakeText(sizeBtn.Btn.transform, "8", 16, Color.white, TextAnchor.MiddleCenter);
-            _sizeBtnText.fontStyle = FontStyle.Bold;
-            Rect(_sizeBtnText.rectTransform, 96f, 10f, 44f, 24f);
-            MakeAngledButton(p, "list", "join_tourney", null, 188f, 286f, 200f, 44f, JoinTournament);
-            AngledBtn startBtn = MakeAngledButton(p, "play", "start_tourney", null, 30f, 340f, 320f, 48f, StartTournament, primary: true);
-            _startTourneyBtn = startBtn.Btn;
-            _startTourneyBtn.gameObject.SetActive(false);
-            MakeAngledButton(p, "home", "leave", null, 30f, 448f, 200f, 48f, () =>
-            {
-                _lan.Stop();
-                _tourneyMode = false;
-                _tourneyActive = false;
-                ShowMenu();
-            });
+            MakeAngledButton(_ipRowGo.transform, null, null, "JOIN BY IP", 198f, 0f, 122f, 36f, JoinByIp, chip: true);
+            _ipRowGo.SetActive(false);
+
+            // --- joined view: guest lobby with READY ---
+            _lanViewJoined = MakeLanView(p);
+            Transform jv = _lanViewJoined.transform;
+            _joinedInfoText = MakeText(jv, "", 13, new Color(0.9f, 0.9f, 0.92f), TextAnchor.UpperLeft);
+            Rect(_joinedInfoText.rectTransform, 36f, 134f, 384f, 46f);
+            _readyBtnJoined = MakeAngledButton(jv, "check", null, "READY", 30f, 192f, 320f, 48f, ToggleReady, primary: true);
+            _readyStatusJoined = MakeText(jv, "", 13, new Color(0.85f, 0.9f, 0.85f), TextAnchor.UpperLeft);
+            Rect(_readyStatusJoined.rectTransform, 36f, 250f, 384f, 48f);
+
+            MakeAngledButton(p, "home", "leave", null, 30f, 490f, 200f, 40f, LeaveLan);
+
             // right side: lobby + bracket on a translucent backing
             MakeUiImageR(p, UiSprite("panel_center"), 40f, 40f, 420f, 460f);
             _lobbyLabel = MakeText(p, "", 13, new Color(0.85f, 0.85f, 0.9f), TextAnchor.UpperLeft);
             RectR(_lobbyLabel.rectTransform, 56f, 62f, 380f, 80f);
             _bracketLabel = MakeText(p, "", 12, new Color(0.98f, 0.85f, 0.4f), TextAnchor.UpperLeft);
             RectR(_bracketLabel.rectTransform, 56f, 150f, 380f, 330f);
+
+            // pre-match countdown overlay (canvas-level, above panels)
+            Transform canvas = FindObjectOfType<Canvas>().transform;
+            _countdownSub = MakeText(canvas, "GET READY", 22, new Color(0.98f, 0.85f, 0.4f));
+            _countdownSub.fontStyle = FontStyle.Bold;
+            RectC(_countdownSub.rectTransform, 150f, 400f, 30f);
+            _countdownText = MakeText(canvas, "3", 130, Color.white);
+            _countdownText.fontStyle = FontStyle.Bold;
+            RectC(_countdownText.rectTransform, 185f, 400f, 150f);
+            var outline = _countdownText.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            outline.effectDistance = new Vector2(3f, -3f);
+            _countdownSub.gameObject.SetActive(false);
+            _countdownText.gameObject.SetActive(false);
             _lanPanel.SetActive(false);
         }
 
@@ -1521,6 +1620,103 @@ namespace NeonClash
             SetAttractVisible(false);
             _lanPanel.SetActive(true);
             _touchLayer.SetActive(false);
+            ShowLanView(_lan.Active ? (_lan.IsHost ? "hosting" : "joined") : "menu");
+        }
+
+        private void ShowLanView(string view)
+        {
+            _lanView = view;
+            _lanViewMenu.SetActive(view == "menu");
+            _lanViewHost.SetActive(view == "hosting");
+            _lanViewDiscover.SetActive(view == "discover");
+            _lanViewJoined.SetActive(view == "joined");
+            if (view == "discover") _lan.StartDiscovery();
+            else _lan.StopDiscovery();
+            RefreshLanUi();
+        }
+
+        private void RefreshLanUi()
+        {
+            if (_lanPanel == null || _lanViewMenu == null) return;
+            switch (_lanView)
+            {
+                case "menu":
+                    _lanStatus.text = "Play with a friend on the same Wi-Fi.";
+                    _lanHint.text = "One phone turns on its hotspot and hosts. The other joins that Wi-Fi, then taps JOIN.";
+                    break;
+                case "hosting":
+                    _lanHint.text = "Turn on your phone hotspot. Your friend joins your Wi-Fi, then taps JOIN beside your name.";
+                    break;
+                case "discover":
+                    _lanHint.text = _joinTourney ? "Joining a tournament." : "Joining a 1v1 game.";
+                    break;
+                case "joined":
+                    _lanHint.text = _tourneyMode ? "The host starts the tournament when everyone is in." : "Both players press READY to start.";
+                    break;
+            }
+            bool tourneyHost = _tourneyMode && _lan.IsHost;
+            _readyBtnHost.Btn.gameObject.SetActive(!tourneyHost);
+            _readyStatusHost.gameObject.SetActive(!tourneyHost);
+            _sizeBtnGo.SetActive(tourneyHost);
+            _startTourneyBtn.gameObject.SetActive(tourneyHost);
+            RefreshReadyUi();
+        }
+
+        private void RefreshReadyUi()
+        {
+            if (_readyBtnHost == null) return;
+            SetReadyButton(_readyBtnHost, _lan.MyReady);
+            SetReadyButton(_readyBtnJoined, _lan.MyReady);
+            string lines = ReadyLines();
+            _readyStatusHost.text = lines;
+            _readyStatusJoined.text = lines;
+            UpdateLobbyText();
+            if (_lanView == "hosting")
+            {
+                int guests = Mathf.Max(0, _lan.Peers.Count - 1);
+                if (_tourneyMode)
+                {
+                    _lanStatus.text = guests <= 0 ? "WAITING FOR PLAYERS…" : guests + " player(s) joined. Press START TOURNAMENT.";
+                    _hostInfoText.text = "Hosting a " + _tourneySize + "-player tournament as " + CharName(_playerChar) + ".\nFriends join your hotspot Wi-Fi, then tap JOIN.";
+                    _startTourneyBtn.interactable = guests >= 1 && !_countdownActive;
+                }
+                else
+                {
+                    _lanStatus.text = guests <= 0 ? "WAITING FOR PLAYER…" : "Player joined! Both press READY to start.";
+                    _hostInfoText.text = "You are hosting as " + CharName(_playerChar) + ".\nHotspot on? Your friend taps JOIN beside your name.";
+                }
+            }
+            else if (_lanView == "joined")
+            {
+                string hostName = _lan.Peers.TryGetValue(1, out string hn) ? hn : "HOST";
+                string hostChar = _lan.PeerChars.TryGetValue(1, out string hc) ? hc : "mh1";
+                _joinedInfoText.text = "Connected to " + hostName + " (" + CharName(hostChar) + ").";
+                _lanStatus.text = _tourneyMode ? "Waiting for the host to start the tournament…" : "Press READY when you are set.";
+            }
+        }
+
+        private void SetReadyButton(AngledBtn ab, bool ready)
+        {
+            if (ab == null) return;
+            if (ab.Latin != null) ab.Latin.text = ready ? "READY ✓" : "READY";
+            SetAngledState(ab, ready, false);
+        }
+
+        private string ReadyLines()
+        {
+            var lines = new List<string>();
+            foreach (KeyValuePair<int, string> kv in _lan.Peers)
+            {
+                string who = kv.Key == _lan.MyId ? "YOU" : kv.Value;
+                lines.Add(who + ": " + (_lan.IsReady(kv.Key) ? "READY ✓" : "not ready"));
+            }
+            return string.Join("\n", lines);
+        }
+
+        private static string CharName(string key)
+        {
+            foreach (var (k, n) in Roster) if (k == key) return n;
+            return key;
         }
 
         // ---------- LAN ----------
@@ -1529,8 +1725,8 @@ namespace NeonClash
             _lan.PeerJoined += peerId =>
             {
                 TLog("DBG peer joined " + peerId);
-                UpdateLobbyText();
-                if (!_tourneyMode && _lan.IsHost) _lan.SendMatchStart(UnityEngine.Random.Range(1, 100000), 1, peerId, 0);
+                RefreshLanUi();
+                if ((_testMode == "1v1host" || _testMode == "dischost") && _lan.IsHost) _lan.SetMyReady(true);
                 if (_testMode == "relayhost" && _lan.Peers.Count >= 3 && !_testStarted)
                 {
                     _testStarted = true;
@@ -1544,12 +1740,17 @@ namespace NeonClash
             _lan.PeerLeft += peerId =>
             {
                 TLog("DBG peer left " + peerId);
+                if (_countdownActive && _lan.IsHost)
+                {
+                    _lan.SendCountdown(0);
+                    CancelCountdownUi();
+                }
                 if (_tourneyActive && _lan.IsHost)
                 {
                     _tourney.MarkDisconnected(peerId);
                     AdvanceTournament();
                 }
-                UpdateLobbyText();
+                RefreshLanUi();
             };
             _lan.MatchStartReceived += (seed, p1, p2, matchId) => StartNetMatch(seed, p1, p2, matchId);
             _lan.AiMatchReceived += (matchId, level, side, seed, oppName) => StartAiMatch(matchId, level, side, seed, oppName);
@@ -1585,9 +1786,30 @@ namespace NeonClash
             };
             _lan.TourneyStarted += size =>
             {
+                CancelCountdownUi();
                 _lanStatus.text = "Tournament running (" + size + " players). Your matches will start automatically.";
             };
-            _lan.LobbyUpdated += (ids, names, chars) => UpdateLobbyText();
+            _lan.LobbyUpdated += (ids, names, chars) =>
+            {
+                if (!_lan.IsHost && _lan.Active && !_joinedViewShown)
+                {
+                    _joinedViewShown = true;
+                    ShowLanView("joined");
+                }
+                RefreshLanUi();
+                if ((_testMode == "1v1guest" || _testMode == "discguest") && !_discReadySent)
+                {
+                    _discReadySent = true;
+                    _lan.SetMyReady(true);
+                }
+            };
+            _lan.HostsUpdated += OnHostsUpdated;
+            _lan.ReadyChanged += () =>
+            {
+                RefreshReadyUi();
+                MaybeStartCountdown();
+            };
+            _lan.CountdownReceived += BeginCountdownUi;
         }
 
         private static int ExtractChampion(string json)
@@ -1618,72 +1840,251 @@ namespace NeonClash
 
         private void UpdateLobbyText()
         {
+            if (_lobbyLabel == null) return;
             var lines = new List<string>();
             foreach (KeyValuePair<int, string> kv in _lan.Peers)
-                lines.Add(kv.Value + (kv.Key == _lan.MyId ? " (you)" : "") + (kv.Key == 1 ? " [host]" : ""));
-            _lobbyLabel.text = "Lobby:\n" + string.Join("\n", lines);
+            {
+                string ck = _lan.PeerChars.TryGetValue(kv.Key, out string c) ? c : "mh1";
+                string label = kv.Value == CharName(ck) ? kv.Value : kv.Value + " · " + CharName(ck);
+                lines.Add(label
+                    + (kv.Key == _lan.MyId ? " (you)" : "")
+                    + (kv.Key == 1 ? " [host]" : "")
+                    + (_lan.IsReady(kv.Key) ? " ✓" : ""));
+            }
+            _lobbyLabel.text = lines.Count == 0 ? "" : "Lobby:\n" + string.Join("\n", lines);
         }
 
-        private string LocalIpText()
+        private void OnHostsUpdated(List<DiscoveredHost> hosts)
         {
-            try
+            _discHosts = hosts;
+            for (int i = 0; i < 4; i++)
             {
-                foreach (IPAddress ip in Dns.GetHostEntry(Dns.GetHostName()).AddressList)
-                    if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
-                        return ip.ToString();
+                bool show = i < hosts.Count;
+                _discRowGo[i].SetActive(show);
+                if (show)
+                {
+                    string cn = CharName(hosts[i].CharKey);
+                    _discRowName[i].text = hosts[i].Name == cn ? hosts[i].Name : hosts[i].Name + " · " + cn;
+                }
             }
-            catch { }
-            return "your WiFi IP";
+            _discStatus.text = hosts.Count == 0 ? "SEARCHING FOR HOSTS…" : "TAP JOIN BESIDE A NAME";
+            if (_testMode == "discguest" && !_testStarted && hosts.Count > 0)
+            {
+                _testStarted = true;
+                TLog("DISCOVERY PASS host=" + hosts[0].Name);
+                JoinDiscoveredRow(0);
+            }
+        }
+
+        private void OpenDiscovery(bool tourney)
+        {
+            _joinTourney = tourney;
+            _lanStatus.text = "";
+            ShowLanView("discover");
+        }
+
+        private void JoinDiscoveredRow(int row)
+        {
+            if (row < 0 || row >= _discHosts.Count) return;
+            JoinLanGame(_discHosts[row].Ip);
+        }
+
+        private void JoinLanGame(string ip)
+        {
+            _tourneyMode = _joinTourney;
+            _joinedViewShown = false;
+            _lan.StopDiscovery();
+            if (_lan.JoinGame(ip, CharName(_playerChar), _playerChar))
+            {
+                _joinedViewShown = true;
+                ShowLanView("joined");
+                _lanStatus.text = "Joining…";
+            }
+            else
+            {
+                ShowLanView("discover");
+                _lanStatus.text = "Could not connect. Make sure you are on the host's Wi-Fi hotspot.";
+            }
+        }
+
+        private void JoinByIp() => JoinLanGame(_ipField.text.Trim());
+
+        private void ToggleManualIp() => _ipRowGo.SetActive(!_ipRowGo.activeSelf);
+
+        private void ToggleReady() => _lan.SetMyReady(!_lan.MyReady);
+
+        private void LeaveLan()
+        {
+            CancelCountdownUi();
+            _lan.Stop();
+            _tourneyMode = false;
+            _tourneyActive = false;
+            _joinedViewShown = false;
+            ShowMenu();
+        }
+
+        // ---------- ready + countdown ----------
+        private void MaybeStartCountdown()
+        {
+            if (!_lan.IsHost || _countdownActive || _tourneyMode) return;
+            if (_lan.Peers.Count >= 2 && _lan.AllReady())
+                StartCountdownFlow(false);
+        }
+
+        private void StartCountdownFlow(bool tourney)
+        {
+            _countdownForTourney = tourney;
+            _countdownAction = tourney
+                ? (Action)DoStartTournament
+                : () =>
+                {
+                    int opp = FirstGuestId();
+                    if (opp > 0) _lan.SendMatchStart(UnityEngine.Random.Range(1, 100000), 1, opp, 0);
+                };
+            _lan.SendCountdown(3);
+            BeginCountdownUi(3);
+            RefreshLanUi();
+        }
+
+        private int FirstGuestId()
+        {
+            foreach (int id in _lan.Peers.Keys) if (id != 1) return id;
+            return -1;
+        }
+
+        private void BeginCountdownUi(int seconds)
+        {
+            if (seconds <= 0)
+            {
+                CancelCountdownUi();
+                _lanStatus.text = "Countdown cancelled — waiting for READY.";
+                RefreshLanUi();
+                return;
+            }
+            _countdownActive = true;
+            _countdownT = seconds;
+            _countdownShown = -1;
+            _countdownText.gameObject.SetActive(true);
+            _countdownSub.gameObject.SetActive(true);
+            _countdownSub.text = _tourneyMode ? "TOURNAMENT STARTING" : "GET READY";
+            _lanStatus.text = "Starting in " + seconds + "…";
+        }
+
+        private void CancelCountdownUi()
+        {
+            _countdownActive = false;
+            _countdownAction = null;
+            if (_countdownText != null) _countdownText.gameObject.SetActive(false);
+            if (_countdownSub != null) _countdownSub.gameObject.SetActive(false);
+        }
+
+        /// Screenshot-audit hook (TestDriver): fake LAN UI states without networking.
+        private void CaptureLanState(string which)
+        {
+            ShowLanPanel();
+            switch (which)
+            {
+                case "hostwait":
+                    _tourneyMode = false;
+                    ShowLanView("hosting");
+                    _lanStatus.text = "WAITING FOR PLAYER…";
+                    _hostInfoText.text = "You are hosting as MARTIAL HERO 3.\nHotspot on? Your friend taps JOIN beside your name.";
+                    _lobbyLabel.text = "Lobby:\nMARTIAL HERO 3 (you) [host]";
+                    break;
+                case "discover":
+                    _joinTourney = false;
+                    ShowLanView("discover");
+                    OnHostsUpdated(new List<DiscoveredHost>
+                    {
+                        new DiscoveredHost { Name = "MARTIAL HERO 3", Ip = "192.168.43.1", CharKey = "mh3" },
+                        new DiscoveredHost { Name = "HUNTRESS", Ip = "192.168.43.27", CharKey = "huntress" },
+                    });
+                    _lanStatus.text = "";
+                    break;
+                case "lobby":
+                    _tourneyMode = false;
+                    ShowLanView("hosting");
+                    _lanStatus.text = "Both ready — starting…";
+                    _hostInfoText.text = "You are hosting as MARTIAL HERO 3.\nHotspot on? Your friend taps JOIN beside your name.";
+                    SetReadyButton(_readyBtnHost, true);
+                    _readyStatusHost.text = "YOU: READY ✓\nHUNTRESS: READY ✓";
+                    _lobbyLabel.text = "Lobby:\nMARTIAL HERO 3 (you) [host] ✓\nHUNTRESS ✓";
+                    break;
+                case "countdown":
+                    _tourneyMode = false;
+                    ShowLanView("hosting");
+                    _lanStatus.text = "Both ready — starting…";
+                    _hostInfoText.text = "You are hosting as MARTIAL HERO 3.\nHotspot on? Your friend taps JOIN beside your name.";
+                    SetReadyButton(_readyBtnHost, true);
+                    _readyStatusHost.text = "YOU: READY ✓\nHUNTRESS: READY ✓";
+                    _lobbyLabel.text = "Lobby:\nMARTIAL HERO 3 (you) [host] ✓\nHUNTRESS ✓";
+                    _countdownText.text = "3";
+                    _countdownSub.text = "GET READY";
+                    _countdownText.gameObject.SetActive(true);
+                    _countdownSub.gameObject.SetActive(true);
+                    break;
+                case "bracket":
+                    _tourneyMode = true;
+                    ShowLanView("hosting");
+                    _readyBtnHost.Btn.gameObject.SetActive(false);
+                    _readyStatusHost.gameObject.SetActive(false);
+                    _sizeBtnGo.SetActive(true);
+                    _startTourneyBtn.gameObject.SetActive(true);
+                    _startTourneyBtn.interactable = false;
+                    _lanStatus.text = "Tournament running (8 players). Your matches will start automatically.";
+                    _hostInfoText.text = "Hosting an 8-player tournament as MARTIAL HERO 3.\nFriends join your hotspot Wi-Fi, then tap JOIN.";
+                    _lobbyLabel.text = "Lobby:\nMARTIAL HERO 3 (you) [host] ✓\nHUNTRESS ✓";
+                    break;
+            }
         }
 
         private void Host1v1()
         {
             _tourneyMode = false;
-            if (_lan.HostGame("HOST", _playerChar))
+            if (_lan.HostGame(CharName(_playerChar), _playerChar))
             {
-                _lanStatus.text = "Hosting 1v1. Tell your friend to join: " + LocalIpText();
-                UpdateLobbyText();
+                ShowLanView("hosting");
             }
-            else _lanStatus.text = "Could not start hosting (port busy?).";
-        }
-
-        private void Join1v1()
-        {
-            _tourneyMode = false;
-            if (_lan.JoinGame(_ipField.text.Trim(), "GUEST", _playerChar))
-                _lanStatus.text = "Joining…";
             else
-                _lanStatus.text = "Could not connect. Check the IP and that both phones share one WiFi/hotspot.";
+            {
+                _lanStatus.text = "Could not start hosting (port busy?).";
+                RefreshLanUi();
+            }
         }
 
         private void HostOrJoinRematch()
         {
-            if (_lan.IsHost && _netOppPeer > 0)
-                _lan.SendMatchStart(UnityEngine.Random.Range(1, 100000), 1, _netOppPeer, 0);
+            ShowLanPanel();
+            _lan.SetMyReady(true);
+            _lanStatus.text = "Rematch: waiting for both players to press READY…";
         }
 
         private void HostTournament()
         {
             _tourneyMode = true;
-            if (_lan.HostGame("HOST", _playerChar))
+            if (_lan.HostGame(CharName(_playerChar), _playerChar))
             {
-                _lanStatus.text = "Hosting tournament. Friends join with: " + LocalIpText();
-                _startTourneyBtn.gameObject.SetActive(true);
-                UpdateLobbyText();
+                ShowLanView("hosting");
             }
-            else _lanStatus.text = "Could not start hosting (port busy?).";
-        }
-
-        private void JoinTournament()
-        {
-            _tourneyMode = true;
-            if (_lan.JoinGame(_ipField.text.Trim(), "GUEST", _playerChar))
-                _lanStatus.text = "Joined. Waiting for the host to start…";
             else
-                _lanStatus.text = "Could not connect. Check the IP and WiFi.";
+            {
+                _lanStatus.text = "Could not start hosting (port busy?).";
+                RefreshLanUi();
+            }
         }
 
         private void StartTournament()
+        {
+            if (!_lan.IsHost || _countdownActive) return;
+            if (_lan.Peers.Count < 2)
+            {
+                _lanStatus.text = "Wait for at least one player to join first.";
+                return;
+            }
+            StartCountdownFlow(true);
+        }
+
+        private void DoStartTournament()
         {
             if (!_lan.IsHost) return;
             var humans = new List<(int, string)>();
@@ -1749,6 +2150,8 @@ namespace NeonClash
         private void StartNetMatch(int seed, int p1Peer, int p2Peer, int matchId)
         {
             TLog("DBG net_match start id=" + matchId + " me=" + _lan.MyId + " p1=" + p1Peer + " p2=" + p2Peer);
+            CancelCountdownUi();
+            _lan.StopDiscovery();
             _mode = "net";
             HideAllPanels();
             ShowHud();
@@ -1959,6 +2362,7 @@ namespace NeonClash
                         _mode = "menu";
                         _touchLayer.SetActive(false);
                         _lanPanel.SetActive(true);
+                        RefreshLanUi();
                         StartAttract();
                     }
                     break;
@@ -2025,7 +2429,7 @@ namespace NeonClash
                 Fighter me = _netP1IsMe ? _sim.P1 : _sim.P2;
                 int winnerPeer = _sim.MatchWinner == me ? _lan.MyId : _netOppPeer;
                 uint finalHash = _sim.StateHash();
-                if (_testMode.StartsWith("1v1") || _testMode == "relayguest")
+                if (_testMode.StartsWith("1v1") || _testMode == "relayguest" || _testMode.StartsWith("disc"))
                 {
                     TLog($"TEST RESULT winner_peer={winnerPeer} desync={_netDesync} hash={finalHash}");
                     _mode = "menu";
@@ -2041,6 +2445,7 @@ namespace NeonClash
                     _mode = "menu";
                     _touchLayer.SetActive(false);
                     _lanPanel.SetActive(true);
+                    RefreshLanUi();
                     StartAttract();
                 }
                 else
@@ -2194,6 +2599,36 @@ namespace NeonClash
                 if (tapped) DismissIntro();
             }
             UpdateTouch();
+            if (_countdownActive)
+            {
+                _countdownT -= Time.unscaledDeltaTime;
+                int n = Mathf.Max(1, Mathf.CeilToInt(_countdownT));
+                if (n != _countdownShown)
+                {
+                    _countdownShown = n;
+                    _countdownText.text = n.ToString();
+                    PlaySfx("block");
+                }
+                if (_lan.IsHost && !_countdownForTourney && !_lan.AllReady())
+                {
+                    _lan.SendCountdown(0);
+                    CancelCountdownUi();
+                    _lanStatus.text = "Countdown cancelled — waiting for READY.";
+                    RefreshLanUi();
+                }
+                else if (_countdownT <= 0f)
+                {
+                    _countdownActive = false;
+                    _countdownText.gameObject.SetActive(false);
+                    _countdownSub.gameObject.SetActive(false);
+                    if (_lan.IsHost)
+                    {
+                        Action act = _countdownAction;
+                        _countdownAction = null;
+                        act?.Invoke();
+                    }
+                }
+            }
             if (_cam != null && Mathf.Abs(_cam.aspect - _lastAspect) > 0.001f) RefreshBackgroundLayout();
             if (_mode != "menu" && (Input.GetKeyDown(KeyCode.P) || Input.GetKeyDown(KeyCode.Escape))) SetPaused(!_paused);
             if (_sim == null) return;
@@ -2345,6 +2780,8 @@ namespace NeonClash
                 else if (a == "-lan1v1Guest") _testMode = "1v1guest";
                 else if (a == "-lanRelayHost") _testMode = "relayhost";
                 else if (a == "-lanRelayGuest") _testMode = "relayguest";
+                else if (a == "-lanDiscHost") _testMode = "dischost";
+                else if (a == "-lanDiscGuest") _testMode = "discguest";
             }
             if (_testMode == "") return;
             Time.timeScale = 3f;
@@ -2384,6 +2821,15 @@ namespace NeonClash
                 case "relayguest":
                     _tourneyMode = true;
                     _lan.JoinGame("127.0.0.1", "GUEST", _playerChar);
+                    break;
+                case "dischost":
+                    _tourneyMode = false;
+                    _lan.HostGame("HOST", _playerChar);
+                    ShowLanView("hosting");
+                    break;
+                case "discguest":
+                    _tourneyMode = false;
+                    ShowLanView("discover");
                     break;
             }
         }
