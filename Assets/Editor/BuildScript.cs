@@ -48,8 +48,8 @@ namespace NeonClash.EditorTools
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
-            PlayerSettings.bundleVersion = "4.4";
-            PlayerSettings.Android.bundleVersionCode = 8;
+            PlayerSettings.bundleVersion = "4.5";
+            PlayerSettings.Android.bundleVersionCode = 9;
             PlayerSettings.Android.useCustomKeystore = false;
         }
 
