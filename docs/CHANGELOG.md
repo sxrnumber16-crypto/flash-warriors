@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.5 (2026-12-19)
+- **LAN without IP typing**: hotspot discovery — the host broadcasts a UDP beacon and answers TCP discovery probes; joiners listen for beacons and scan the local subnet (hotspot gateway first), then tap JOIN beside the host's name. Manual IP entry remains as a small fallback.
+- **Ready + countdown**: both players press READY in the lobby, a 3-second countdown runs, then the match starts. Un-readying or disconnecting cancels the countdown. Tournament start uses the same countdown; REMATCH returns to the lobby with READY pressed.
+- Verified: discovery join test (scan + probe, no IP typed) and direct-IP 1v1 both finish desync-free; balance, touch and visibility tests still pass.
+
 ## v4.4 (2026-12-19)
 - **Device bug fixes** from phone playtest: fighters no longer invisible in arcade fights; touch controls, HUD and menus now anchor correctly on 21:9 phones (no cropped buttons, no black bars — background scales to aspect); "Development Build" watermark removed.
 - **Fighting styles**: every fighter gets a unique 50-meter special — Dash Strike, Rising Uppercut (anti-air), Triple Slash (3 hits), Spin Slash (hits behind), Shield Bash (one-hit armor), Spear Lunge, Fireball (projectile; wizard AI plays zoner).
